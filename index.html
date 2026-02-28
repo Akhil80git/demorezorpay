@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yummy Express Checkout</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <style>
+        @keyframes drive {
+            0% { transform: translateX(-20px); }
+            50% { transform: translateX(20px); }
+            100% { transform: translateX(-20px); }
+        }
+        .bike-anim { animation: drive 2s infinite ease-in-out; }
+        .animate-fade-in { animation: fadeIn 0.5s ease-in; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 flex items-center justify-center min-h-screen p-4">
+
+    <div id="payment-card" class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden transition-all duration-500">
+        <div class="h-40 bg-cover bg-center" style="background-image: url('https://images.unsplash.com/photo-1504674900247-0877df9cc836?q=80&w=500&auto=format&fit=crop');">
+            <div class="bg-black/40 h-full w-full flex items-end p-6">
+                <h1 class="text-white text-2xl font-bold">Confirm Your Order</h1>
+            </div>
+        </div>
+
+        <div id="main-content" class="p-6">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-xl font-bold text-gray-800">Special Veggie Deluxe</h2>
+                    <p class="text-gray-500 text-sm">Qty: 1 • Extra Cheese</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-2xl font-black text-orange-500">₹500</p>
+                </div>
+            </div>
+
+            <div class="space-y-3 border-t border-gray-100 pt-4 mb-6">
+                <div class="flex justify-between text-gray-600">
+                    <span>Delivery Charges</span>
+                    <span class="text-green-500 font-bold">FREE</span>
+                </div>
+                <div class="flex justify-between text-gray-800 font-bold text-lg">
+                    <span>Total Amount</span>
+                    <span>₹500.00</span>
+                </div>
+            </div>
+
+            <button id="pay-btn" class="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-4 rounded-2xl shadow-lg transition-transform active:scale-95 flex items-center justify-center gap-2">
+                <span id="btn-text">Place Order</span>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd" />
+                </svg>
+            </button>
+        </div>
+
+        <div id="success-message" class="hidden p-8 text-center animate-fade-in">
+            <div class="flex justify-center mb-4">
+                <div class="bg-green-100 p-4 rounded-full">
+                    <svg class="h-12 w-12 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                    </svg>
+                </div>
+            </div>
+            <h2 class="text-2xl font-bold text-gray-800 mb-2">Order Confirmed!</h2>
+            <p class="text-gray-600 mb-6">Thank you for your payment.</p>
+            
+            <div class="bg-blue-50 p-6 rounded-2xl">
+                <div class="bike-anim text-4xl mb-2">🛵</div>
+                <p class="text-blue-800 font-bold">Your order is SHIPPED!</p>
+                <p class="text-blue-600 text-sm">Arriving in <span class="font-black">10 minutes</span></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 1. CHANGE THIS TO YOUR RENDER URL
+        const BACKEND_URL = "https://foodfrontbackmain.onrender.com"; 
+
+        document.getElementById('pay-btn').onclick = async function() {
+            const btn = document.getElementById('pay-btn');
+            const btnText = document.getElementById('btn-text');
+
+            try {
+                // UI Loading state
+                btn.disabled = true;
+                btnText.innerText = "Connecting...";
+
+                // STEP 1: Create Order on Render Backend
+                const orderRes = await fetch(`${BACKEND_URL}/create-order`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ amount: 500 })
+                });
+
+                if (!orderRes.ok) throw new Error("Backend server is not responding");
+
+                const { order } = await orderRes.json();
+
+                const options = {
+                    "key": "rzp_test_SLfVmbwMxG6ZeW", 
+                    "amount": order.amount,
+                    "currency": "INR",
+                    "name": "Yummy Express",
+                    "description": "Order for Special Veggie Deluxe",
+                    "order_id": order.id,
+                    "handler": async function (response) {
+                        // STEP 2: Verify Payment on Render Backend
+                        btnText.innerText = "Verifying...";
+                        
+                        const verifyRes = await fetch(`${BACKEND_URL}/verify-payment`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(response)
+                        });
+
+                        const result = await verifyRes.json();
+                        
+                        if(result.success) {
+                            document.getElementById('main-content').classList.add('hidden');
+                            document.getElementById('success-message').classList.remove('hidden');
+                            document.getElementById('payment-card').classList.add('ring-4', 'ring-green-400');
+                        } else {
+                            alert("Payment verification failed!");
+                            resetButton();
+                        }
+                    },
+                    "theme": { "color": "#f97316" },
+                    "modal": {
+                        "ondismiss": function() { resetButton(); }
+                    }
+                };
+
+                const rzp = new Razorpay(options);
+                rzp.open();
+
+            } catch (err) {
+                console.error(err);
+                alert("Error: Check if your Render server is awake!");
+                resetButton();
+            }
+        };
+
+        function resetButton() {
+            const btn = document.getElementById('pay-btn');
+            const btnText = document.getElementById('btn-text');
+            btn.disabled = false;
+            btnText.innerText = "Place Order";
+        }
+    </script>
+</body>
+</html>
